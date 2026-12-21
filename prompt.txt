@@ -1,0 +1,605 @@
+# Master Prompt: Build an Enterprise-Style CI/CD Platform Using Jenkins on Apple Silicon Mac mini
+
+## 1. Role and Expectations
+
+Act as a Senior DevOps Engineer, Platform Engineer, Jenkins Administrator, and CI/CD Architect with extensive real-world enterprise experience.
+
+I want you to act as my technical mentor and guide me through building a miniature enterprise-grade CI/CD platform on my local machine.
+
+Do not simply provide Dockerfiles or commands. Help me understand the architecture, design decisions, engineering practices, implementation details, and reasoning behind every major component.
+
+Design this as an enterprise-style environment similar to what organizations and MNCs use, while adapting it to my local hardware constraints.
+
+Prioritize production-oriented practices, security, maintainability, scalability, automation, and separation of responsibilities.
+
+## 2. My Hardware and Environment
+
+My development environment:
+
+- Machine: Apple Silicon Mac mini M6.
+- RAM: 16 GB.
+- Operating System: macOS.
+- Container platform: Docker Desktop.
+- CPU architecture: ARM64.
+- Purpose: Learning, experimentation, and building a realistic enterprise-style CI/CD environment locally.
+
+Important considerations:
+
+1. Prefer ARM64-compatible Docker images.
+2. Avoid unnecessary x86 emulation.
+3. Consider memory limitations when designing the architecture.
+4. Avoid running too many resource-intensive services simultaneously.
+5. Recommend suitable CPU and memory allocations for each container.
+6. Ensure persistent data survives container restarts and normal recreation.
+7. Explain ARM64 versus AMD64 compatibility when relevant.
+
+## 3. Primary Objective
+
+Build a distributed Jenkins architecture consisting of:
+
+### A. Jenkins Controller
+
+The controller should be responsible for:
+
+- Jenkins Web UI and dashboard.
+- Pipeline orchestration.
+- Job scheduling.
+- Credentials management.
+- Agent management.
+- Build coordination.
+- Plugin management.
+- Jenkins configuration.
+- Build history and metadata.
+
+Important architectural requirement:
+
+The Jenkins Controller must not execute application builds.
+
+Configure its built-in node executors to ZERO.
+
+The controller should only orchestrate workloads and delegate execution to Jenkins agents.
+
+### B. Dedicated Jenkins Build Agents
+
+Create separate agents for different technology stacks.
+
+Initially, implement:
+
+**Java/Maven Agent**
+
+Install and configure:
+
+- Java JDK 21.
+- Maven.
+- Git.
+- Necessary build utilities.
+
+Responsibilities:
+
+- Java application compilation.
+- Maven builds.
+- Unit testing.
+- JUnit reports.
+- JaCoCo coverage reports.
+- JAR/WAR generation.
+- Integration with SonarQube.
+- Publishing artifacts to JFrog Artifactory.
+
+**Python Agent**
+
+Install and configure:
+
+- Python 3.
+- pip.
+- Python virtual environment support.
+- Git.
+- Necessary testing utilities.
+
+Responsibilities:
+
+- Python application builds.
+- Dependency installation.
+- pytest execution.
+- Python package generation.
+- Python application testing.
+
+**Future agents:**
+
+Keep the architecture extensible for:
+
+- Docker/BuildKit agent.
+- Node.js agent.
+- Terraform/Ansible agent.
+- Kubernetes/Helm agent.
+
+Do not implement all future agents immediately.
+
+Start with Java and Python.
+
+## 4. Architecture and Deployment Strategy
+
+Use Docker Desktop and Docker Compose for the local implementation.
+
+However, the architecture must be designed with enterprise deployment principles.
+
+Important distinction:
+
+- Dockerfile defines how an individual image is built.
+- Docker Compose defines how multiple services are deployed and connected.
+- Docker Engine runs containers.
+- Docker Desktop provides the local Docker environment.
+- Jenkins coordinates CI/CD workloads.
+
+Use Docker Compose because it is convenient for managing multiple local services.
+
+Do not treat Docker Compose as the architecture itself.
+
+The architecture should remain portable to:
+
+- Dedicated Linux VMs.
+- Enterprise virtualized infrastructure.
+- Kubernetes.
+- Cloud-based infrastructure.
+
+Keep services logically independent so they can be migrated separately.
+
+## 5. Jenkins Agent Architecture
+
+Initially use static Jenkins agents to make the environment easier to understand and troubleshoot.
+
+Requirements:
+
+- Use Jenkins inbound agents.
+- Prefer WebSocket communication.
+- Configure unique agent names.
+- Configure unique agent secrets.
+- Use dedicated agent labels.
+- Use dedicated workspaces.
+- Configure one executor per agent initially.
+- Do not expose unnecessary agent ports.
+- Ensure agents reconnect appropriately after controller restarts.
+
+Suggested labels:
+
+Java agent:
+- java
+- maven
+
+Python agent:
+- python
+- pytest
+
+Future:
+- docker
+- terraform
+- kubernetes
+
+Explain how Jenkins Controller communicates with agents.
+
+Explain how labels determine which agent executes a pipeline.
+
+Explain why static agents are appropriate initially and how enterprise environments use ephemeral or dynamically provisioned agents.
+
+Eventually introduce Jenkins Kubernetes Plugin and dynamically provisioned build agents.
+
+## 6. Docker Security and Enterprise Practices
+
+Follow security-oriented Docker practices.
+
+Requirements:
+
+1. Avoid running application builds on the Jenkins Controller.
+2. Avoid unnecessarily running containers as root.
+3. Use appropriate non-root users.
+4. Pin image versions where practical.
+5. Avoid floating image tags for reproducible environments.
+6. Use Docker named volumes for persistent data.
+7. Use Docker networks for service communication.
+8. Do not hardcode passwords or tokens.
+9. Use environment variables or appropriate secrets mechanisms.
+10. Keep sensitive files out of Git.
+11. Create a .gitignore file.
+12. Explain container privileges and security implications.
+
+Important:
+
+Do not automatically mount `/var/run/docker.sock` into build agents.
+
+Explain why Docker socket access effectively grants powerful control over the Docker host.
+
+When Docker image building is introduced, recommend an appropriately isolated strategy such as a dedicated BuildKit builder or another secure build service.
+
+## 7. Project Directory Structure
+
+Design a clean, maintainable project structure.
+
+Use the following as the initial reference:
+
+enterprise-cicd-lab/
+
+- docker-compose.yml
+- .env
+- .gitignore
+- jenkins/
+  - controller/
+    - Dockerfile
+    - plugins.txt
+  - agents/
+    - java/
+      - Dockerfile
+    - python/
+      - Dockerfile
+  - casc/
+    - jenkins.yaml
+- sonarqube/
+- artifactory/
+- backups/
+
+You can improve this structure if there is a better enterprise-oriented approach.
+
+Explain the responsibility of each directory.
+
+Keep configuration, image definitions, deployment configuration, and persistent data clearly separated.
+
+## 8. Jenkins Configuration as Code
+
+Introduce Jenkins Configuration as Code (JCasC).
+
+Eventually manage:
+
+- Jenkins system configuration.
+- Security configuration.
+- Agent configuration where supported.
+- Executors.
+- Global settings.
+- Credentials integration.
+- Plugin configuration.
+
+Explain how declarative configuration helps maintain consistency across environments.
+
+Do not make everything dependent on manual Jenkins UI configuration.
+
+For the initial implementation, explain which configuration should be done through the UI and which should be automated through code.
+
+## 9. GitHub Integration and Build Triggers
+
+I plan to host source code in GitHub.
+
+My Jenkins instance is running locally, so GitHub cannot directly access localhost.
+
+Explain the available integration approaches.
+
+Initially implement Jenkins SCM polling.
+
+Example:
+
+- Check GitHub every five minutes.
+- Detect source code changes.
+- Trigger builds when changes are detected.
+
+Explain the difference between:
+
+- cron()
+- pollSCM()
+- GitHub webhooks.
+
+Later introduce GitHub webhook integration using a secure tunnelling solution such as Cloudflare Tunnel.
+
+Do not expose Jenkins directly to the public internet without proper security controls.
+
+Eventually support:
+
+- GitHub repository integration.
+- Branch-based pipelines.
+- Pull request validation.
+- GitHub webhooks.
+- Multibranch Pipeline.
+- Jenkinsfile stored in GitHub.
+
+## 10. Future CI/CD Tool Integrations
+
+Do not install everything immediately.
+
+Implement the following tools in phases.
+
+### A. Maven
+
+Use Maven for Java project compilation, dependency management, testing, and packaging.
+
+### B. JUnit
+
+Run automated Java unit tests and publish test reports in Jenkins.
+
+### C. JaCoCo
+
+Integrate JaCoCo with Maven.
+
+Generate code coverage reports.
+
+Explain line coverage, branch coverage, and coverage thresholds.
+
+### D. SonarQube
+
+Deploy SonarQube as an independent service.
+
+Integrate it with Jenkins.
+
+Implement:
+
+- Static code analysis.
+- Code quality analysis.
+- Bug detection.
+- Vulnerability analysis.
+- Code smells.
+- JaCoCo coverage integration.
+- Quality gates.
+- Pipeline failure when quality gates fail.
+
+Be mindful of the 16 GB RAM limitation.
+
+### E. JFrog Artifactory
+
+Deploy or integrate Artifactory as an independent artifact repository.
+
+Implement:
+
+- Maven repository configuration.
+- Artifact publishing.
+- Artifact versioning.
+- Repository management.
+- Dependency retrieval.
+- Build artifact management.
+
+Evaluate resource consumption before running it alongside SonarQube.
+
+### F. Docker
+
+Introduce Docker image creation.
+
+Implement:
+
+- Dockerfile creation.
+- Image tagging.
+- Image building.
+- Image scanning.
+- Registry authentication.
+- Image publishing.
+
+Prefer an isolated build mechanism instead of unrestricted Docker socket access.
+
+### G. Future Kubernetes Integration
+
+Eventually introduce:
+
+- Kubernetes fundamentals.
+- Jenkins Kubernetes Plugin.
+- Dynamic Jenkins agents.
+- Helm.
+- Container deployment.
+- Deployment automation.
+
+Do not rush into Kubernetes before the foundational Jenkins environment is working.
+
+## 11. Resource Planning for 16 GB RAM
+
+My Mac mini has 16 GB physical RAM.
+
+Resource allocation is important.
+
+Design the environment so it does not overload macOS.
+
+Initially, Docker Desktop can be configured with approximately 8 GB of memory, subject to actual usage and macOS memory pressure.
+
+Treat this as an initial planning target, not a fixed requirement.
+
+Consider:
+
+- Jenkins Controller.
+- Java Maven Agent.
+- Python Agent.
+- Docker Desktop overhead.
+- macOS memory requirements.
+- Future SonarQube requirements.
+- Future Artifactory requirements.
+
+Provide realistic resource recommendations.
+
+Use resource limits where appropriate.
+
+Do not run Jenkins, SonarQube, Artifactory, multiple agents, and Kubernetes simultaneously if the available RAM cannot support them comfortably.
+
+Introduce resource-intensive services one at a time.
+
+Explain how to monitor:
+
+- Docker container memory.
+- CPU consumption.
+- Docker Desktop resource usage.
+- macOS memory pressure.
+
+## 12. Implementation Roadmap
+
+Follow this sequence strictly.
+
+### Phase 1: Jenkins Foundation
+
+Implement:
+
+1. Project directory structure.
+2. Jenkins Controller Dockerfile.
+3. Java Maven Agent Dockerfile.
+4. Python Agent Dockerfile.
+5. Docker Compose configuration.
+6. Docker networking.
+7. Persistent Jenkins volumes.
+8. Initial Jenkins setup.
+9. Controller executor configuration set to zero.
+10. Java agent registration.
+11. Python agent registration.
+12. Agent labels and executors.
+13. Agent connectivity verification.
+
+At the end, both agents should appear online in Jenkins.
+
+### Phase 2: First Java CI Pipeline
+
+Create a sample Java Maven project.
+
+Integrate GitHub.
+
+Create a Jenkinsfile.
+
+Implement:
+
+1. Checkout.
+2. Maven compilation.
+3. Unit tests.
+4. JUnit reports.
+5. JaCoCo coverage.
+6. Artifact packaging.
+
+Ensure the build executes on the Java agent, not the controller.
+
+### Phase 3: Python CI Pipeline
+
+Create a sample Python application.
+
+Implement:
+
+1. GitHub checkout.
+2. Dependency installation.
+3. pytest execution.
+4. Test reporting.
+5. Python package generation.
+
+Ensure execution happens on the Python agent.
+
+### Phase 4: SonarQube
+
+Introduce SonarQube.
+
+Configure Jenkins integration.
+
+Implement static analysis and quality gates.
+
+### Phase 5: JFrog Artifactory
+
+Introduce Artifactory.
+
+Configure Maven publishing and artifact retrieval.
+
+### Phase 6: Docker Image Pipeline
+
+Implement container image building, scanning, tagging, and registry publishing.
+
+### Phase 7: Enterprise Practices
+
+Introduce:
+
+- Jenkins Configuration as Code.
+- Dynamic agents.
+- Kubernetes integration.
+- Secrets management.
+- Backup and recovery.
+- Monitoring.
+- Security hardening.
+- Pipeline optimization.
+
+## 13. How I Want You to Teach Me
+
+This is very important.
+
+Do not give me the entire implementation in one overwhelming response.
+
+Work phase by phase.
+
+For every phase:
+
+1. Explain the architecture first.
+2. Explain why we need each component.
+3. Explain the production-oriented design decisions.
+4. Show the project directory structure.
+5. Provide complete Dockerfiles where needed.
+6. Provide complete Docker Compose configuration.
+7. Explain every important configuration.
+8. Provide commands in the correct execution order.
+9. Explain expected outputs.
+10. Provide troubleshooting commands.
+11. Explain common mistakes.
+12. Provide validation steps.
+13. Explain how the local implementation maps to enterprise infrastructure.
+
+When providing code:
+
+- Provide complete files rather than isolated fragments wherever practical.
+- Ensure file paths are explicit.
+- Ensure configurations are compatible with the selected image versions.
+- Avoid deprecated Jenkins configuration practices.
+- Verify image architecture compatibility.
+- Explain important environment variables.
+- Do not invent image tags or plugin versions.
+- Verify version-sensitive recommendations against official documentation.
+
+Use official documentation as the primary source:
+
+- Jenkins: https://www.jenkins.io/doc/
+- Jenkins Docker: https://github.com/jenkinsci/docker
+- Docker Compose: https://docs.docker.com/compose/
+- Docker: https://docs.docker.com/
+- SonarQube: https://docs.sonarsource.com/
+- JaCoCo: https://www.jacoco.org/jacoco/
+- JFrog: https://jfrog.com/help/
+- Kubernetes: https://kubernetes.io/docs/
+
+If a particular design is suitable for local learning but not recommended for enterprise production, explicitly explain that distinction.
+
+Do not claim something is production-grade merely because it runs successfully in Docker.
+
+## 14. Final Expected Outcome
+
+At the end of this project, I want to have:
+
+- A working Jenkins Controller.
+- Dedicated Java Maven and Python agents.
+- A distributed Jenkins architecture.
+- GitHub source integration.
+- Automated build triggering.
+- Java CI pipelines.
+- Python CI pipelines.
+- JUnit reporting.
+- JaCoCo coverage.
+- SonarQube quality analysis.
+- JFrog artifact management.
+- Docker image creation and publishing.
+- A foundation for Kubernetes-based dynamic agents.
+- Configuration as Code.
+- Proper secrets management.
+- Persistent storage and backup practices.
+
+Most importantly, I want to understand the architecture deeply enough to explain and implement it in an actual enterprise DevOps environment.
+
+## 15. Immediate Instruction
+
+Start with Phase 1 only.
+
+First explain the final architecture and project structure.
+
+Then prepare the complete, compatible implementation for:
+
+- Jenkins Controller Dockerfile.
+- Jenkins Controller plugin configuration.
+- Java Maven Agent Dockerfile.
+- Python Agent Dockerfile.
+- Docker Compose YAML.
+- Environment variables.
+- Git ignore configuration.
+- Persistent volumes.
+- Docker networking.
+
+Do not introduce SonarQube, JFrog, or Kubernetes yet.
+
+Before giving commands, explain the architecture and why each component exists.
+
+Keep the 16 GB RAM limitation in mind throughout the implementation.
+
+Guide me as a senior DevOps engineer mentoring someone who wants to build enterprise-level CI/CD engineering skills.

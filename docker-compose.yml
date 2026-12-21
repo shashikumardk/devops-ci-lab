@@ -1,0 +1,112 @@
+
+name: devops-ci-lab
+
+services:
+
+  jenkins:
+    build:
+      context: ./jenkins/controller
+      dockerfile: Dockerfile
+
+    container_name: jenkins-controller
+
+    restart: unless-stopped
+    init: true
+
+    ports:
+      # Expose Jenkins only to the local Mac.
+      - "127.0.0.1:${JENKINS_HTTP_PORT:-8080}:8080"
+
+    environment:
+      JENKINS_JAVA_OPTS: "-Xms512m -Xmx1024m"
+
+    volumes:
+      - jenkins_home:/var/jenkins_home
+
+    networks:
+      - cicd-network
+
+    mem_limit: 2g
+
+    security_opt:
+      - no-new-privileges:true
+
+  java-agent:
+    profiles:
+      - agents
+
+    build:
+      context: ./jenkins/agents/java
+      dockerfile: Dockerfile
+
+    container_name: jenkins-java-agent
+
+    restart: unless-stopped
+    init: true
+
+    environment:
+      JENKINS_URL: http://jenkins:8080/
+      JENKINS_AGENT_NAME: java-agent
+      JENKINS_SECRET: ${JAVA_AGENT_SECRET:-}
+      JENKINS_WEB_SOCKET: "true"
+      JENKINS_AGENT_WORKDIR: /home/jenkins/agent
+
+    volumes:
+      - java_agent_work:/home/jenkins/agent
+      - maven_cache:/home/jenkins/.m2
+
+    networks:
+      - cicd-network
+
+    mem_limit: 3g
+
+    security_opt:
+      - no-new-privileges:true
+
+  python-agent:
+    profiles:
+      - agents
+
+    build:
+      context: ./jenkins/agents/python
+      dockerfile: Dockerfile
+
+    container_name: jenkins-python-agent
+
+    restart: unless-stopped
+    init: true
+
+    environment:
+      JENKINS_URL: http://jenkins:8080/
+      JENKINS_AGENT_NAME: python-agent
+      JENKINS_SECRET: ${PYTHON_AGENT_SECRET:-}
+      JENKINS_WEB_SOCKET: "true"
+      JENKINS_AGENT_WORKDIR: /home/jenkins/agent
+
+    volumes:
+      - python_agent_work:/home/jenkins/agent
+
+    networks:
+      - cicd-network
+
+    mem_limit: 1536m
+
+    security_opt:
+      - no-new-privileges:true
+
+networks:
+  cicd-network:
+    driver: bridge
+
+volumes:
+  jenkins_home:
+    name: cicd_jenkins_home
+
+  java_agent_work:
+    name: cicd_java_agent_work
+
+  python_agent_work:
+    name: cicd_python_agent_work
+
+  maven_cache:
+    name: cicd_maven_cache
