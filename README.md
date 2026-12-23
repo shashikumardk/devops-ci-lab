@@ -6,7 +6,6 @@
 | :--- | :--- |
 | `docker-compose.yml` | Infrastructure deployment |
 | `.env` | Local environment variables |
-| `.env.example` | Template for environment variables |
 | `.gitignore` | Exclude sensitive and generated files |
 | `jenkins/controller/` | Controller image and plugin definitions |
 | `jenkins/agents/java/` | Java agent image |
