@@ -1,4 +1,3 @@
-
 name: devops-ci-lab
 
 services:
@@ -14,7 +13,6 @@ services:
     init: true
 
     ports:
-      # Expose Jenkins only to the local Mac.
       - "127.0.0.1:${JENKINS_HTTP_PORT:-8080}:8080"
 
     environment:
@@ -58,7 +56,7 @@ services:
     networks:
       - cicd-network
 
-    mem_limit: 3g
+    mem_limit: 2g
 
     security_opt:
       - no-new-privileges:true
@@ -89,7 +87,7 @@ services:
     networks:
       - cicd-network
 
-    mem_limit: 1536m
+    mem_limit: 1g
 
     security_opt:
       - no-new-privileges:true
@@ -100,13 +98,13 @@ networks:
 
 volumes:
   jenkins_home:
-    name: cicd_jenkins_home
+    name: devops_ci_lab_jenkins_home
 
   java_agent_work:
-    name: cicd_java_agent_work
+    name: devops_ci_lab_java_agent_work
 
   python_agent_work:
-    name: cicd_python_agent_work
+    name: devops_ci_lab_python_agent_work
 
   maven_cache:
-    name: cicd_maven_cache
+    name: devops_ci_lab_maven_cache

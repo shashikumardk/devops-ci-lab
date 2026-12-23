@@ -1,4 +1,3 @@
-
 FROM jenkins/inbound-agent:jdk21
 
 USER root
@@ -15,12 +14,13 @@ RUN apt-get update && \
         build-essential && \
     rm -rf /var/lib/apt/lists/*
 
+# Run the agent as the non-root Jenkins user.
 USER jenkins
 
 WORKDIR /home/jenkins/agent
 
 ENV PYTHONDONTWRITEBYTECODE=1
 ENV PYTHONUNBUFFERED=1
-ENV JAVA_OPTS="-Xms128m -Xmx384m"
+ENV JENKINS_JAVA_OPTS="-Xms128m -Xmx384m"
 
 CMD []

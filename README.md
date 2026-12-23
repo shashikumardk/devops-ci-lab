@@ -13,3 +13,14 @@
 | `jenkins/agents/python/` | Python agent image |
 | `jenkins/casc/` | Jenkins Configuration as Code |
 | `backups/` | Local backup staging |
+
+
+# Jenkins Configuration as Code
+
+Jenkins Configuration as Code will be introduced in a later phase.
+
+This directory will contain declarative Jenkins configuration, including
+system settings, security settings, and supported global configuration.
+
+Phase 1 uses a small Groovy initialization script to enforce zero controller
+executors.
