@@ -1,0 +1,102 @@
+pipeline {
+
+    agent none
+
+    options {
+        timestamps()
+        disableConcurrentBuilds()
+        timeout(time: 10, unit: 'MINUTES')
+        skipDefaultCheckout()
+    }
+
+    stages {
+
+        stage('Validate Build Agents') {
+
+            parallel {
+
+                stage('Java Agent Validation') {
+
+                    agent {
+                        label 'java && maven'
+                    }
+
+                    steps {
+                        sh '''
+                            set -eu
+
+                            echo "===== JAVA AGENT ====="
+
+                            echo "Node: $NODE_NAME"
+                            echo "Workspace: $WORKSPACE"
+
+                            hostname
+                            whoami
+                            uname -m
+
+                            java -version
+                            mvn -version
+                            git --version
+
+                            test "$(id -u)" -ne 0
+                            test "$(uname -m)" = "aarch64"
+
+                            echo "Java agent validation successful"
+                        '''
+                    }
+                }
+
+                stage('Python Agent Validation') {
+
+                    agent {
+                        label 'python && pytest'
+                    }
+
+                    steps {
+                        sh '''
+                            set -eu
+
+                            echo "===== PYTHON AGENT ====="
+
+                            echo "Node: $NODE_NAME"
+                            echo "Workspace: $WORKSPACE"
+
+                            hostname
+                            whoami
+                            uname -m
+
+                            python3 --version
+                            pip3 --version
+                            git --version
+
+                            python3 -m venv .smoke-venv
+                            .smoke-venv/bin/python --version
+                            .smoke-venv/bin/python -m pip --version
+
+                            rm -rf .smoke-venv
+
+                            test "$(id -u)" -ne 0
+                            test "$(uname -m)" = "aarch64"
+
+                            echo "Python agent validation successful"
+                        '''
+                    }
+                }
+            }
+        }
+    }
+
+    post {
+        success {
+            echo 'All build agents validated successfully.'
+        }
+
+        failure {
+            echo 'Infrastructure validation failed.'
+        }
+
+        always {
+            echo 'Infrastructure smoke test completed.'
+        }
+    }
+}
