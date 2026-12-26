@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>CI Calculator</title>
+  <link rel="stylesheet" href="/style.css">
+  <script src="/script.js" defer></script>
+</head>
+<body>
+  <main class="layout">
+    <section class="intro">
+      <div class="wordmark"><span class="mark" aria-hidden="true">∑</span> DEVOPS LAB</div>
+      <h1>CI Calculator<span>.</span></h1>
+      <p>Decimal arithmetic, powered by Java. A small application built for a complete CI workflow.</p>
+      <div class="stack"><span>Java 21</span><span>Spring Boot</span><span>REST API</span></div>
+      <p class="hint">Use the keypad or your keyboard. Enter to calculate, Esc to clear.</p>
+    </section>
+    <section class="calculator" aria-label="Calculator">
+      <header><span>CALCULATOR</span><span id="status"><i></i> READY</span></header>
+      <div class="display" aria-live="polite" aria-atomic="true">
+        <div id="expression" class="expression">Ready to calculate</div>
+        <output id="value">0</output>
+      </div>
+      <p id="error" role="alert" hidden></p>
+      <div class="keys">
+        <button class="utility" data-key="clear">AC</button>
+        <button class="utility" data-key="sign" aria-label="Change sign">±</button>
+        <button class="utility" data-key="backspace" aria-label="Delete last digit">⌫</button>
+        <button class="operator" data-key="divide" aria-label="Divide">÷</button>
+        <button data-key="7">7</button><button data-key="8">8</button><button data-key="9">9</button>
+        <button class="operator" data-key="multiply" aria-label="Multiply">×</button>
+        <button data-key="4">4</button><button data-key="5">5</button><button data-key="6">6</button>
+        <button class="operator" data-key="subtract" aria-label="Subtract">−</button>
+        <button data-key="1">1</button><button data-key="2">2</button><button data-key="3">3</button>
+        <button class="operator" data-key="add" aria-label="Add">+</button>
+        <button class="zero" data-key="0">0</button><button data-key=".">.</button>
+        <button class="equal" data-key="equals" aria-label="Equals">=</button>
+      </div>
+      <footer>Java arithmetic engine <span>v1.0</span></footer>
+    </section>
+  </main>
+</body>
+</html>

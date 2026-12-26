@@ -39,7 +39,10 @@ pipeline {
                             git --version
 
                             test "$(id -u)" -ne 0
-                            test "$(uname -m)" = "aarch64"
+                            case "$(uname -m)" in
+                                aarch64|x86_64) ;;
+                                *) echo "Unsupported agent architecture"; exit 1 ;;
+                            esac
 
                             echo "Java agent validation successful"
                         '''
@@ -76,7 +79,10 @@ pipeline {
                             rm -rf .smoke-venv
 
                             test "$(id -u)" -ne 0
-                            test "$(uname -m)" = "aarch64"
+                            case "$(uname -m)" in
+                                aarch64|x86_64) ;;
+                                *) echo "Unsupported agent architecture"; exit 1 ;;
+                            esac
 
                             echo "Python agent validation successful"
                         '''

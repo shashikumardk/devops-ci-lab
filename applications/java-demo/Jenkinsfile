@@ -1,0 +1,52 @@
+pipeline {
+    agent { label 'java && maven' }
+    options {
+        timestamps()
+        disableConcurrentBuilds()
+        skipDefaultCheckout()
+        timeout(time: 20, unit: 'MINUTES')
+        buildDiscarder(logRotator(numToKeepStr: '20', artifactNumToKeepStr: '10'))
+    }
+    stages {
+        stage('Checkout') {
+            steps {
+                deleteDir()
+                checkout scm
+            }
+        }
+        stage('Validate tools') {
+            steps {
+                sh 'java -version && mvn -version'
+            }
+        }
+        stage('Build and verify') {
+            steps {
+                dir('applications/java-demo') {
+                    sh 'mvn -B -ntp clean verify'
+                }
+            }
+            post {
+                always {
+                    // On compile failures there may be no report yet.
+                    junit testResults: 'applications/java-demo/target/surefire-reports/*.xml',
+                          allowEmptyResults: true
+                }
+            }
+        }
+        stage('Archive artifact and coverage') {
+            steps {
+                sh '''
+                    set -eu
+                    test -f applications/java-demo/target/site/jacoco/jacoco.xml
+                    test -f applications/java-demo/target/site/jacoco/index.html
+                    test -n "$(find applications/java-demo/target/surefire-reports -name 'TEST-*.xml' -print -quit)"
+                '''
+                archiveArtifacts artifacts: 'applications/java-demo/target/*.jar',
+                                 fingerprint: true,
+                                 onlyIfSuccessful: true
+                archiveArtifacts artifacts: 'applications/java-demo/target/site/jacoco/**',
+                                 onlyIfSuccessful: true
+            }
+        }
+    }
+}

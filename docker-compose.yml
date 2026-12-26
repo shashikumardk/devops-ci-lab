@@ -92,6 +92,20 @@ services:
     security_opt:
       - no-new-privileges:true
 
+  calculator:
+    profiles:
+      - app
+    build:
+      context: ./applications/java-demo
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    init: true
+    ports:
+      - "127.0.0.1:${CALCULATOR_HTTP_PORT:-8081}:8080"
+    mem_limit: 512m
+    security_opt:
+      - no-new-privileges:true
+
 networks:
   cicd-network:
     driver: bridge
