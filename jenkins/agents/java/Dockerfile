@@ -2,6 +2,7 @@ FROM jenkins/inbound-agent:jdk21
 
 USER root
 
+# Install Java build tools and supporting utilities
 RUN apt-get update && \
     apt-get install -y --no-install-recommends \
         maven \
@@ -11,7 +12,11 @@ RUN apt-get update && \
         unzip && \
     rm -rf /var/lib/apt/lists/*
 
-# Run the agent as the non-root Jenkins user.
+# Initialize Maven cache directory with correct ownership
+RUN mkdir -p /home/jenkins/.m2 && \
+    chown -R jenkins:jenkins /home/jenkins/.m2
+
+# Enforce non-root runtime execution
 USER jenkins
 
 WORKDIR /home/jenkins/agent
