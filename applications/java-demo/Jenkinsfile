@@ -36,7 +36,7 @@ pipeline {
         stage('Build and verify') {
             steps {
                 dir('applications/java-demo') {
-                    sh 'mvn -B -ntp clean verify'
+                    sh 'mvn -B -ntp -Pweb-war clean verify'
                 }
             }
 
@@ -79,6 +79,20 @@ pipeline {
             }
         }
 
+        stage('Publish JAR and WAR to Nexus') {
+            steps {
+                dir('applications/java-demo') {
+                    withCredentials([usernamePassword(
+                        credentialsId: 'nexus-publisher',
+                        usernameVariable: 'NEXUS_USERNAME',
+                        passwordVariable: 'NEXUS_PASSWORD'
+                    )]) {
+                        sh 'bash ci/publish-artifacts.sh'
+                    }
+                }
+            }
+        }
+
         stage('Archive artifact and coverage') {
             steps {
                 sh '''
@@ -92,7 +106,7 @@ pipeline {
                 '''
 
                 archiveArtifacts(
-                    artifacts: 'applications/java-demo/target/*.jar',
+                    artifacts: 'applications/java-demo/target/*.jar,applications/java-demo/target/*-web.war',
                     fingerprint: true,
                     onlyIfSuccessful: true
                 )

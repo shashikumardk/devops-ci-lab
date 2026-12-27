@@ -1,9 +1,6 @@
-
 workflow-aggregator
 git
 junit
 configuration-as-code
 sonar:2.19.1
-
-
-43fc5488bcd7e250e4611f2496980d02958e18cfef3284e26e8a4361a1ae3468
+23028d01-569f-42a0-8238-32c41e5886bc%

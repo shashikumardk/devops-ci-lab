@@ -93,4 +93,33 @@
       </plugin>
     </plugins>
   </build>
+  <!-- Keep the executable JAR as the main artifact. Attach a servlet WAR
+       under the web classifier for the same GAV when this profile is enabled. -->
+  <profiles>
+    <profile>
+      <id>web-war</id>
+      <build>
+        <plugins>
+          <plugin>
+            <groupId>org.apache.maven.plugins</groupId>
+            <artifactId>maven-war-plugin</artifactId>
+            <version>3.5.1</version>
+            <executions>
+              <execution>
+                <id>attach-web-war</id>
+                <phase>package</phase>
+                <goals><goal>war</goal></goals>
+                <configuration>
+                  <classifier>web</classifier>
+                  <failOnMissingWebXml>false</failOnMissingWebXml>
+                  <!-- The external Tomcat 10.1 server supplies its own container libraries. -->
+                  <packagingExcludes>WEB-INF/lib/tomcat-embed-*.jar,WEB-INF/lib/jakarta.servlet-api-*.jar</packagingExcludes>
+                </configuration>
+              </execution>
+            </executions>
+          </plugin>
+        </plugins>
+      </build>
+    </profile>
+  </profiles>
 </project>

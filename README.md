@@ -1,297 +1,223 @@
 # DevOps CI Lab
 
-A reproducible, local CI engineering lab built on Docker Compose, Jenkins and GitHub. The goal is to develop and verify an application on a dedicated build agent, produce traceable artifacts, enforce quality gates, and later promote those artifacts through a deployment pipeline.
+Local, Docker-hosted Java CI lab on Apple Silicon: GitHub → Jenkins → Maven/JUnit/JaCoCo → SonarQube Quality Gate → Nexus Maven repository → local Docker image from the approved JAR.
 
-**Current milestone:** Java CI baseline with a Spring Boot web calculator, Maven, JUnit, MockMvc, JaCoCo coverage reports and Jenkins artifact archiving. The code/configuration is prepared; confirm the full build and CI run on your Mac before advancing. SonarQube, Artifactory and CD are deliberately not installed yet.
+**Scope:** core CI only. No Trivy, registry, CD, Kubernetes or Configuration as Code work is required. The existing Python agent and configuration placeholders are retained but are not part of the Java flow.
 
-## Architecture
+## Current baseline and final acceptance
 
-```text
-GitHub repository
-       |
-       v
-Jenkins controller (localhost:8080; zero build executors)
-       | WebSocket
-       +--> Java agent (Java 21, Maven, persistent dependency cache)
-       |       checkout -> clean verify -> JUnit + JaCoCo -> archive JAR
-       |
-       +--> Python agent (future Python CI)
+The prior Jenkins build passed all 16 tests, the 80% JaCoCo line/branch checks, SonarQube analysis and its authenticated Quality Gate; it archived the JAR. SonarQube reported 96.2% coverage, zero open/confirmed issues and zero duplication for its analyzed scope. This update adds a test for the servlet initializer, an attached WAR, Nexus publishing and a runtime-only Docker image recipe. Validate this new version locally; old build results do not prove the new packaging works.
 
-Docker Compose: calculator service (optional, localhost:8081)
-```
+| Stage | Action |
+|---|---|
+| Checkout | Clean Java agent workspace and fetch GitHub main |
+| Build and verify | Java 21 / Maven, JUnit, JaCoCo 80% line and branch gates; create JAR and WAR |
+| SonarQube Analysis | Use existing SonarQube server/token and JaCoCo XML |
+| SonarQube Quality Gate | Receive and authenticate webhook, stop on non-OK result |
+| Publish JAR and WAR to Nexus | Upload existing JAR, attached WAR and POM in one Maven invocation; no rebuild |
+| Archive artifact and coverage | Archive/fingerprint JAR/WAR; retain JaCoCo reports |
+| Build image | On Mac, use the approved JAR downloaded from Nexus or the successful Jenkins archive; no compilation |
 
-Jenkins orchestrates CI; agents compile, test and package. The local calculator service is for manual development/smoke testing and is independent of the controller. It builds from source in Docker. In the later image publishing phase, CI will build a runtime image from the already verified JAR rather than rebuilding it.
+## Quick upgrade (existing Mac repository)
 
-## Repository structure
+Do not delete your existing repository or run `docker compose down -v`. The ZIP contains project files under devops-ci-lab/ and intentionally omits .git, .env, generated binaries, IDE state and private backup contents. Merge it over the existing repository; do not replace your local .env with the example. If you made new local changes since uploading the ZIP, compare them with the backup first.
 
-```text
-devops-ci-lab/
-├── README.md                         # Canonical guide and roadmap
-├── docker-compose.yml                # All local services and profiles
-├── .env.example                      # Safe environment template
-├── .env                              # Local only; ignored by Git
-├── .gitignore
-├── jenkins/
-│   ├── controller/                   # Image, plugins, zero-executor bootstrap
-│   ├── agents/
-│   │   ├── java/Dockerfile            # Java/Maven build environment
-│   │   └── python/Dockerfile          # Python build environment
-│   └── casc/                         # Reserved for future JCasC
-├── pipelines/
-│   └── infrastructure-smoke-test/
-│       └── Jenkinsfile                # Agent and tool health checks
-├── applications/
-│   └── java-demo/
-│       ├── pom.xml                    # Dependencies, tests, coverage, package
-│       ├── Jenkinsfile                # Application CI pipeline
-│       ├── Dockerfile                 # Local build and non-root runtime
-│       ├── .dockerignore
-│       ├── README.md                  # Link to this canonical guide
-│       └── src/
-│           ├── main/
-│           │   ├── java/com/devopslab/ # Entry point, controller, service, engine
-│           │   └── resources/          # App properties and static web UI
-│           └── test/java/com/devopslab/ # Unit, API and context tests
-├── backups/                          # Local backup staging; contents ignored
-└── prompt.txt                        # Original historical planning notes
-```
-
-The root Compose project label and the original Jenkins service names, volumes, controller and agent Dockerfiles remain unchanged. There is only one active Compose configuration. No duplicate code for the old command-line calculator remains.
-
-## Prerequisites
-
-- Apple Silicon Mac mini, Docker Desktop with Compose v2, Git and a GitHub repository.
-- Java and Maven run inside containers; no host JDK or Maven is required.
-- For a 16 GB Mac, start with roughly 8 GB Docker memory (adjust based on observation).
-- Existing limits: controller 2 GB, Java agent 2 GB, Python agent 1 GB, optional calculator 512 MB. These are limits, not actual consumption. Stop unneeded services during development.
-- A network connection is required on first build for container images and Maven dependencies.
-
-## Upgrade an existing lab from the reviewed archive
-
-This section is for the existing Mac repository, not a fresh clone. Do not delete the existing project folder or run `docker compose down -v`. Your hidden `.git`, real `.env` and named Docker volumes must survive.
-
-1. Download the reviewed archive to Downloads. Back up the *entire* project locally (including hidden files), and keep that backup private.
-2. If the previous standalone calculator Compose file exists, stop that old calculator project before switching to the consolidated root Compose file.
-3. Merge the reviewed files over the existing folder, then remove only the three superseded files. Inspect the Git diff.
+On your Mac, from the existing repository:
 
 ```bash
-cd "$HOME/devops-ci-lab"
-ditto "$PWD" "$HOME/devops-ci-lab-backup-$(date +%Y%m%d-%H%M%S)"
-
-if [ -f applications/java-demo/compose.yaml ]; then
-  docker compose -f applications/java-demo/compose.yaml down
-fi
-
-cd "$HOME"
-unzip -o "$HOME/Downloads/devops-ci-lab-reviewed.zip"
-cd "$HOME/devops-ci-lab"
-
-rm -f applications/java-demo/compose.yaml \
-  applications/java-demo/src/main/java/com/devopslab/Calculator.java \
-  applications/java-demo/src/test/java/com/devopslab/CalculatorTest.java
-
+cd ~/devops-ci-lab
 git status --short
-docker compose config --quiet
+git ls-files -- .env
+git check-ignore .env
 ```
 
-Run the commands in order. If the backup, shutdown or unzip reports an error, stop and investigate before removing superseded files. The archive intentionally omits `.git`, real `.env`, IDE state, generated artifacts and backup contents. The three removed files remain in your local backup. If you had other edits after the uploaded snapshot, compare against that backup rather than blindly overwriting them. Do not share a ZIP containing your real agent secrets.
-
-## Jenkins foundation
-
-For an existing running lab, verify rather than recreate:
+The first Git check for tracked .env should produce nothing; the ignore check should print .env. If not, stop before committing and address exposure. The supplied input ZIP included a real .env and Git metadata and a secret-looking standalone line in plugins.txt. They are not included in this deliverable (plugins.txt is cleaned). Treat potentially exposed secrets as compromised: rotate any affected token/password/inbound secret and, if the line is the SonarQube webhook secret, replace it in SonarQube and the Jenkins webhook credential together. Verify the existing gate again after any rotation. If already committed, remove secrets from tracked files/history as appropriate; ignoring a file does not remove history. Do not share raw secrets.
 
 ```bash
-docker compose ps
-docker exec jenkins-java-agent java -version
-docker exec jenkins-java-agent mvn -version
+cd ~/devops-ci-lab
+git diff --stat
+ditto "$PWD" "$HOME/devops-ci-lab-backup-$(date +%Y%m%d-%H%M%S)"
+cd ~
+unzip -o "$HOME/Downloads/devops-ci-lab-final-ci.zip"
+cd ~/devops-ci-lab
+docker compose --profile quality --profile artifacts config --quiet
+git status --short
 ```
 
-Jenkins UI: http://localhost:8080 (or your configured port).
+Keep the private backup secure; it contains local settings. Existing Jenkins, agents, calculator, SonarQube and PostgreSQL definitions and named volumes are preserved. Do not rebuild/restart them simply to add Nexus.
 
-For a new clone only, copy the environment template if a real .env does not already exist:
+## Fast setup: Nexus
+
+### 1. Start only the new repository
 
 ```bash
-test -f .env || cp .env.example .env
-docker compose up -d --build jenkins
+cd ~/devops-ci-lab
+docker compose up -d nexus
+docker compose ps nexus
+docker compose logs --tail=50 nexus
 ```
 
-Finish the Jenkins initial setup. To register each inbound node in **Manage Jenkins > Nodes**, use:
-
-| Setting | Java | Python |
-|---|---|---|
-| Node name | java-agent | python-agent |
-| Remote root | /home/jenkins/agent | /home/jenkins/agent |
-| Labels | java maven | python pytest |
-| Executors | 1 | 1 |
-| Launch method | Inbound connection (WebSocket) | Inbound connection (WebSocket) |
-
-Copy each node's inbound secret into the corresponding variable in your local .env; never paste it into Git, README files or build logs. Start only the needed agent:
+Wait for Nexus to start (the first boot can take several minutes). Then:
 
 ```bash
-docker compose up -d --build java-agent
-# When working on Python:
-# docker compose up -d --build python-agent
+curl -fsS http://localhost:8082/service/rest/v1/status
+docker exec jenkins-java-agent curl -fsS http://nexus:8081/service/rest/v1/status
+docker stats --no-stream
 ```
 
-If the agents are already online, no restart or rebuild is required. The controller's existing Groovy script sets its executors to zero; verify that setting in the UI. The current controller plugin list is retained as-is. JCasC and exact plugin/base-image version locking are later hardening tasks.
+The status endpoint may return an empty body on success (HTTP 200). A nonzero exit or connection refusal means wait/check the logs. Docker Hub lists the pinned sonatype/nexus3:3.99.2-ubi tag for ARM64. The host UI is http://localhost:8082 and the internal container URL is http://nexus:8081. The 3 GiB container limit, 1 GiB Java heap and 1 GiB direct memory are lab tuning, not production sizing. If Docker is tight on memory, stop optional services first:
 
-To validate both agents, create a Jenkins Pipeline from SCM using script path `pipelines/infrastructure-smoke-test/Jenkinsfile`. Start both agents for this smoke test. It verifies tools, non-root execution, supported ARM64 or x86-64 architecture, and Python virtual environment creation. For Java-only work, leave the Python agent stopped and use the calculator CI pipeline instead.
+```bash
+docker compose stop python-agent calculator
+```
+
+Do not stop SonarQube, PostgreSQL, Jenkins or the Java agent while running CI. On restarts ensure the Linux VM vm.max_map_count still meets your SonarQube requirement.
+
+### 2. Initialize Nexus and create the publishing account (one UI session)
+
+1. Visit http://localhost:8082. Sign in as admin. Retrieve the initial password privately on your Mac with `docker compose exec -T nexus cat /nexus-data/admin.password` (do not share it). Change it during the setup wizard; disable anonymous access.
+2. In Administration / Repository / Repositories, verify the hosted Maven2 repositories **maven-snapshots** (Snapshot, Allow redeploy) and **maven-releases** (Release, Disable redeploy). If absent, create Maven2 (hosted) repositories with those exact names and policies. Use the default blob store. The current version is 1.0.0-SNAPSHOT, so the first build publishes only to maven-snapshots.
+3. In Administration / Security / Roles, create a Nexus role with ID and name `ci-maven-publisher`. Add these repository privileges (four for each repository; no delete and no admin):
+   - nx-repository-view-maven2-maven-snapshots-browse
+   - nx-repository-view-maven2-maven-snapshots-read
+   - nx-repository-view-maven2-maven-snapshots-add
+   - nx-repository-view-maven2-maven-snapshots-edit
+   - nx-repository-view-maven2-maven-releases-browse
+   - nx-repository-view-maven2-maven-releases-read
+   - nx-repository-view-maven2-maven-releases-add
+   - nx-repository-view-maven2-maven-releases-edit
+4. In Administration / Security / Users, create an active local user `ci-publisher` with a strong password and assign only `ci-maven-publisher`. Retain the password securely; do not use the admin account for Jenkins. If a mandatory email field appears, enter your own appropriate email.
+5. In [Jenkins Global Credentials](http://localhost:8080/manage/credentials/store/system/domain/_/), Add Credentials → Username with password. Scope **Global**, username `ci-publisher`, password from step 4, ID **nexus-publisher**, description `Nexus Maven artifact publishing`. Save.
+
+No new Jenkins plugin is required if the usual Credentials Binding plugin is installed (the withCredentials step must be available). The checkout and Sonar credentials remain unchanged. No real password is placed in Git, the POM or command arguments. ci/maven-settings.xml uses Maven's environment substitution; Jenkins injects the credential just for the upload.
+
+### 3. Commit only intended files and run
+
+Set up Nexus and its Jenkins credential **before** pushing, because SCM polling automatically triggers the pipeline. If previously staged files exist, review them before committing.
+
+```bash
+cd ~/devops-ci-lab
+git diff --stat
+git diff --cached --name-only
+git ls-files -- .env
+git check-ignore .env
+git add -- README.md .gitignore .env.example docker-compose.yml \
+  jenkins/controller/plugins.txt applications/java-demo
+git diff --cached --stat
+git diff --cached --name-only
+git commit -m "feat(ci): publish verified JAR and WAR to Nexus"
+git push origin main
+```
+
+No actual .env, credentials, generated target/ or Git metadata should be included. If unrelated staged files or secrets appear, stop and unstage them appropriately before committing. Do not use git add -A.
+
+Open [java-demo-it](http://localhost:8080/job/java-demo-it/). Wait for SCM polling (every five minutes) or use Build Now once. Expected: 17 tests, JaCoCo gates met, SonarQube Quality Gate OK, Nexus upload BUILD SUCCESS, artifact archive and job SUCCESS.
+
+Open Nexus → Browse → maven-snapshots → com → devopslab → java-demo → 1.0.0-SNAPSHOT. Confirm POM, JAR and classifier web WAR with the same timestamp/build number. Nexus uses timestamped snapshot filenames; Jenkins archives the original names. A repeated snapshot build is allowed. Release versions are immutable; bump the version before republishing a release. If the upload fails, inspect the exact error (401 = authentication, 403 = permission, 400 = policy or redeployment, connection error = network/status). Maven deploy is not transactionally atomic; failed uploads may leave partial artifacts. Only take a complete successful build for the next step.
 
 ## Java calculator
 
-A Spring Boot 3.5.8 web app with a responsive HTML/CSS/JavaScript keypad. Binary arithmetic goes through `POST /api/calculate` to a Java service and a pure Java BigDecimal engine. Inputs and results are decimal strings; division uses DECIMAL128 precision. Invalid inputs, excessive result sizes and division by zero return HTTP 400.
+### Packaging and optional manual test
 
-### Build and test manually
+The main Maven artifact is com.devopslab:java-demo:1.0.0-SNAPSHOT (JAR). The web-war profile attaches a WAR with classifier web at the same coordinates. It includes compiled application classes and static UI, but excludes embedded Tomcat libraries; the application extends SpringBootServletInitializer for traditional deployment on an external compatible Tomcat 10.1 / Jakarta Servlet 6 container. This WAR is not intended for java -jar. The executable JAR retains Spring Boot's embedded server and is the image input.
 
-Always execute commands from the repository root unless stated otherwise. This optional manual build is useful for verifying the application before pushing to GitHub. It uses a separate Maven cache so it does not alter the Jenkins agent cache's ownership.
+Optional local verification before pushing:
 
 ```bash
 docker run --rm \
   -v "$PWD/applications/java-demo:/build" \
   -v devops_ci_lab_java_demo_manual_maven:/root/.m2 \
-  -w /build \
-  maven:3.9.11-eclipse-temurin-21 \
-  mvn -B -ntp clean verify
+  -w /build maven:3.9.11-eclipse-temurin-21 \
+  mvn -B -ntp -Pweb-war clean verify
+ls -lh applications/java-demo/target/*.jar applications/java-demo/target/*.war
 ```
 
-Expected: `BUILD SUCCESS`. The first build can be slower while dependencies download.
+Expected files:
+- target/java-demo-1.0.0-SNAPSHOT.jar — executable Spring Boot JAR.
+- target/java-demo-1.0.0-SNAPSHOT-web.war — external servlet container WAR.
+- target/surefire-reports/*.xml and target/site/jacoco/{index.html,jacoco.xml}.
 
-| Output | Location (relative to applications/java-demo) |
-|---|---|
-| Executable JAR | target/java-demo-1.0.0-SNAPSHOT.jar |
-| JUnit / Surefire XML | target/surefire-reports/*.xml |
-| JaCoCo HTML report | target/site/jacoco/index.html |
-| JaCoCo XML report for later SonarQube | target/site/jacoco/jacoco.xml |
+This optional manual build does not publish. CI creates both binaries once, then deploy-file uploads the already-built files without rebuilding after the gate. The existing sonar stage checks the code and JaCoCo report from that same workspace. The original JAR-only build and Dockerfile remain usable without the web-war profile.
 
-The JUnit suite includes arithmetic and validation tests, MockMvc tests for API responses, and an application-context/UI/health smoke test. JaCoCo collects coverage during tests and generates the report during `verify`. There is no minimum coverage gate yet: first measure the baseline; enforce an agreed threshold next.
+### Final Docker image: build from an approved artifact
 
-### Run the web UI
+After a successful Jenkins run, download its JAR from Nexus (Browse → maven-snapshots → com/devopslab/java-demo/1.0.0-SNAPSHOT → correct timestamped JAR → download) or use the exact archived JAR from that successful Jenkins build. Ensure it is the JAR, not the WAR, POM or a checksum. Use a tag matching the successful Jenkins build number; below is an example using build 13, replace it with the new build number.
 
 ```bash
-docker compose up -d --build calculator
-docker compose ps
-docker compose logs -f calculator
+cd ~/devops-ci-lab
+bash applications/java-demo/ci/build-image.sh \
+  "$HOME/Downloads/java-demo-1.0.0-SNAPSHOT.jar" \
+  devops-ci-calculator:1.0.0-build13
+docker image ls devops-ci-calculator
+docker run -d --rm --name ci-calculator-verified \
+  --memory=512m -p 127.0.0.1:8083:8080 \
+  devops-ci-calculator:1.0.0-build13
 ```
 
-Wait for the application to start; Ctrl+C exits only the log viewer. Open http://localhost:8081. The calculator service has profile `app`, so it does not run by default with Jenkins. Explicitly targeting it activates that service without starting the agents.
+If Nexus downloaded a timestamped filename instead, pass that actual path. The script makes a temporary Docker context containing only app.jar and invokes the runtime-only Dockerfile.artifact. It runs the application as non-root and does not run Maven or include source or secrets. Port 8083 keeps the existing calculator on 8081 and Nexus on 8082 undisturbed.
 
-If port 8081 is busy, change CALCULATOR_HTTP_PORT in your local .env or use `CALCULATOR_HTTP_PORT=8082 docker compose up -d calculator`.
+Wait until the app is ready, then:
 
 ```bash
-curl -fsS http://localhost:8081/actuator/health
-curl -fsS http://localhost:8081/api/calculate \
+curl -fsS http://localhost:8083/actuator/health
+curl -fsS http://localhost:8083/api/calculate \
   -H 'Content-Type: application/json' \
   -d '{"left":"25","right":"4","operation":"multiply"}'
+docker stop ci-calculator-verified
 ```
 
-Expected health: {"status":"UP"}; expected API result: {"result":"100"}.
+Expected health UP and result 100. The image remains locally; no registry or CD required. This is intentionally a manual image-build step after the CI job rather than giving the Jenkins container Docker socket access. The original docker compose up -d --build calculator remains a separate source-build development workflow.
 
-Stop only the calculator when done:
+## Existing services and credentials
 
-```bash
-docker compose stop calculator
-```
+| Service | Mac access | Internal URL |
+|---|---|---|
+| Jenkins | localhost:8080 | jenkins:8080 |
+| Java agent | internal | java-agent |
+| Python agent | internal | python-agent |
+| SonarQube | localhost:9000 | sonarqube:9000 |
+| PostgreSQL | internal | sonar-db:5432 |
+| Calculator | localhost:8081 | optional app profile |
+| Nexus | localhost:8082 | nexus:8081 |
 
-Do not stop or remove the controller merely to test the web application.
+Existing Jenkins job: Pipeline from SCM, Git URL https://github.com/shashikumardk/devops-ci-lab.git, credentials github-devops-ci-lab, branch */main, script path applications/java-demo/Jenkinsfile. The existing agent label is java && maven. SonarQube server name SonarQube-Local, server URL http://sonarqube:9000, analysis credential sonarqube-token (Secret text, Global), webhook http://jenkins:8080/sonarqube-webhook/ and matching secret credential sonarqube-webhook-secret (Secret text, Global). Keep webhook validation enabled with only the Jenkins container IP allowed; update it if the container recreation changes its address. Nexus credential is Username with password, Global, nexus-publisher.
 
-### GitHub integration
+For a fresh lab, copy .env.example only if .env does not exist, configure Jenkins inbound nodes with the correct names, labels and secrets, start Jenkins and agents, initialize SonarQube with its DB password and project key devops-ci-lab-java-demo, then configure the Jenkins credentials above. Existing installations should not repeat this.
 
-Review changes (including any separately edited Dockerfile) before committing:
+## Repository layout and ownership
 
-```bash
-git status --short
-git diff
-git add -A -- README.md .gitignore .env.example docker-compose.yml \
-  applications/java-demo pipelines/infrastructure-smoke-test \
-  jenkins/casc/README.md backups/.gitkeep
-git diff --cached --stat
-git diff --cached --name-only
-git commit -m "Consolidate Java calculator CI lab and coverage reporting"
-git push
-```
-
-Confirm that all previously staged changes are intentional before `git commit`. Never stage .env, GitHub tokens, agent secrets, target/ or archives. If a secret has ever been tracked, ignoring the file does not remove it from history; rotate the exposed credential and clean the history as appropriate.
-
-### Configure Jenkins CI
-
-1. Confirm `java-agent` is online and has labels `java maven`.
-2. Select **New Item > Pipeline** and name the job `java-demo-ci`.
-3. Set **Definition: Pipeline script from SCM**, SCM: Git, repository URL: your existing GitHub repository, and choose Jenkins Credentials if private.
-4. Set Branch Specifier to the pushed branch (for example `*/main`).
-5. Set Script Path to `applications/java-demo/Jenkinsfile`.
-6. Save and select **Build Now**.
-
-Pipeline steps:
-
-| Stage | Responsibility |
+| File | Purpose |
 |---|---|
-| Checkout | Clean workspace then retrieve Git source |
-| Validate tools | Report Java and Maven on the agent |
-| Build and verify | Compile, run tests, package JAR, generate coverage once |
-| JUnit post action | Publish Surefire reports even if the build fails, when present |
-| Archive artifact and coverage | Verify JUnit XML and coverage HTML/XML exist; archive/fingerprint JAR and archive coverage report |
+| docker-compose.yml | All services, profiles, persistent volumes, ports, memory limits |
+| .env.example | Safe template; actual .env stays private and ignored |
+| jenkins/controller/plugins.txt | Jenkins plugins; only plugin IDs/version entries |
+| jenkins/agents/*/Dockerfile | Existing agent build tools |
+| pipelines/infrastructure-smoke-test/Jenkinsfile | Existing optional agent validation |
+| applications/java-demo/pom.xml | Spring Boot 3.5.8, Java 21, JaCoCo rules, optional WAR attachment |
+| applications/java-demo/Jenkinsfile | Test, quality gate, Nexus upload, archive |
+| applications/java-demo/ci/maven-settings.xml | Secret-free settings referencing Jenkins-injected environment |
+| applications/java-demo/ci/publish-artifacts.sh | Upload POM, JAR and classifier WAR without rebuilding |
+| applications/java-demo/Dockerfile | Existing source-build development image |
+| applications/java-demo/Dockerfile.artifact | Runtime-only approved artifact image |
+| applications/java-demo/ci/build-image.sh | Mac-side Docker build of downloaded approved JAR |
+| applications/java-demo/src | Application UI, REST/controller/service and tests |
+| backups/ | Local backup staging; never commit contents |
 
-No Docker socket or privileged controller access is required for this CI pipeline. The pipeline only builds and verifies with Maven; the local app image is a separate development action. GitHub webhooks cannot reach a loopback-only Jenkins endpoint. Use Build Now initially; SCM polling or a securely reachable webhook endpoint is a later step.
+Nexus data persists in devops_ci_lab_nexus_data. Jenkins home, agent workspaces and Maven cache, SonarQube and DB volumes are preserved. Never remove named volumes just to restart services.
 
-### Application file responsibilities
+## Scope and validation limits
 
-| File | Responsibility |
-|---|---|
-| pom.xml | Java 21, Spring Boot dependency management, Surefire 3.5.3 and JaCoCo 0.8.13 |
-| Jenkinsfile | CI stages, test reports, coverage report and artifact retention |
-| Dockerfile | Multi-stage build; runs the executable JAR under a non-root UID |
-| .dockerignore | Excludes local build output and secrets from image build context |
-| CalculatorApplication.java | Spring Boot application startup |
-| CalculatorController.java | HTTP API and error responses |
-| CalculatorService.java | Dependency-injected service layer |
-| CalculatorEngine.java | Pure Java arithmetic and validations |
-| application.properties | Port, Actuator health and error handling |
-| static/index.html, style.css, script.js | UI, styling and HTTP client |
-| CalculatorServiceTest.java | JUnit arithmetic and invalid inputs |
-| CalculatorControllerTest.java | MockMvc API status and response tests |
-| CalculatorApplicationTest.java | Spring Boot context, HTML and health test |
+- The original Jenkins job/quality analysis was proven successful in the provided logs. New WAR packaging, Nexus upload, and image runtime must be validated on the Mac.
+- Static checks and a mocked Maven upload/image command check were performed on this update. Maven CLI and a Docker daemon were not available in the review workspace; no actual new build, external Tomcat deployment or Nexus connectivity was executed there.
+- The first WAR deployment to an actual compatible external Tomcat would need its own runtime test; Docker uses the JAR instead. Dependency vulnerability scanning and frontend/Dockerfile analysis are not implied by a passing SonarQube gate.
+- Locally bound HTTP and the constrained Nexus memory are for this single-machine learning environment. For production, use HTTPS, appropriate sizing and supported security updates.
+- This is the final scoped CI exercise. Once both Nexus artifacts and the JAR-based Docker image are validated, the lab's current objective is complete.
 
-## Where configuration and state belong
+## References
 
-| Item | Location |
-|---|---|
-| Service definitions, ports, resource limits | docker-compose.yml |
-| Image/tool definitions | jenkins/**/Dockerfile and application Dockerfile |
-| Jenkins plugins/bootstrap | jenkins/controller |
-| Application dependencies, tests, coverage | pom.xml |
-| Application pipeline logic | applications/java-demo/Jenkinsfile |
-| Shared, non-sensitive local variables | .env.example |
-| Agent secrets and local overrides | Ignored .env; move to managed secrets later |
-| GitHub, SonarQube and registry credentials | Jenkins Credentials |
-| Jenkins jobs and runtime state | devops_ci_lab_jenkins_home volume |
-| Agent workspaces and Maven cache | Existing named Docker volumes |
-| Jenkins global configuration as code | jenkins/casc (future) |
-| JARs and reports | Jenkins archive initially; Artifactory later |
-| Backups | Private, controlled backup location; never commit secrets |
-
-Do not use `docker compose down -v` on the existing lab; it can erase the persistent volumes, including Jenkins state.
-
-## Implementation roadmap
-
-This README describes the destination as well as the working milestones. Mark actual validation in Git as you complete it, rather than rewriting the project description with every small change.
-
-| Phase | Scope | Acceptance criterion | Status |
-|---|---|---|---|
-| 1 | Jenkins controller, Java/Python agents, Docker networking, persistent volumes | Both nodes online; smoke test passes | Configured; verify locally |
-| 2 | Java web calculator, Maven, JUnit, JaCoCo and Jenkins archive | Green CI build with JAR, test results and coverage | Implemented; verify locally |
-| 3 | Coverage baseline enforcement and Python CI | Agree Java coverage thresholds; Python tests and package pass | Planned |
-| 4 | SonarQube and quality gate | Import JaCoCo XML; reject a failed quality gate | Planned |
-| 5 | JFrog Artifactory | Publish and retrieve versioned artifacts using managed credentials | Planned |
-| 6 | Docker image CI, scan, registry and delivery | Build once from the tested JAR; tag, scan and publish | Planned |
-| 7 | Production hardening | JCasC, pinned image digests/plugins, backups, secrets, branch protection and monitoring | Planned |
-| 8 | CD / Kubernetes | Promote an approved image through controlled environments | Future |
-
-Keep services optional and use native images when possible on ARM64. Confirm SonarQube/Artifactory versions, architecture support, licenses and memory requirements before selecting images. Do not start all heavyweight services simultaneously on the 16 GB Mac.
-
-## Review and limitations
-
-- Verified the existing Jenkins controller and agent definitions, network and named volumes are unchanged.
-- Parsed root Compose YAML and Maven POM; checked the JavaScript syntax and a mocked backend keypad flow.
-- Compiled the framework-independent Java calculator engine using the Java 21 compiler API and exercised 15 arithmetic/invalid-input scenarios successfully.
-- No Maven CLI or Docker daemon was available during this review. The full Spring Boot build, JUnit/MockMvc suite, JaCoCo report generation, container runtime and Jenkins job still need validation on the Mac.
-- Spring Boot, Maven, Surefire and JaCoCo versions are selected pinned baselines, not claims of the latest secure releases. Versions managed by Spring Boot are pinned through its parent POM. Existing Jenkins agent tool versions and image tags are not yet locked to immutable digests. Review security updates and dependency vulnerabilities before production use.
+- https://help.sonatype.com/en/cloud-deployments.html
+- https://hub.docker.com/r/sonatype/nexus3/tags
+- https://help.sonatype.com/en/browsing-repositories.html
+- https://docs.spring.io/spring-boot/how-to/deployment/traditional-deployment.html
+- https://maven.apache.org/plugins/maven-war-plugin/war-mojo.html
+- https://maven.apache.org/plugins/maven-deploy-plugin/deploy-file-mojo.html
