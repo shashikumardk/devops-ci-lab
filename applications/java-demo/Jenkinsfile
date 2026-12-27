@@ -1,5 +1,8 @@
 pipeline {
     agent { label 'java && maven' }
+    triggers {
+        pollSCM('H/5 * * * *')
+    }
     options {
         timestamps()
         disableConcurrentBuilds()
