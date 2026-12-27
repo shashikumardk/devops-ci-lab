@@ -3,4 +3,3 @@ git
 junit
 configuration-as-code
 sonar:2.19.1
-23028d01-569f-42a0-8238-32c41e5886bc%
